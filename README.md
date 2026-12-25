@@ -1,103 +1,158 @@
-# 🍔 Swiggy SQL Business Analysis — Case Study
+# Swiggy SQL Business Analysis — Educational Case Study
 
-A SQL-based business analysis case study on Swiggy's operational database, built as part of the **WSCube Tech DAMP Cohort-6** program. The project answers real-world business questions around customer behavior, restaurant performance, and delivery operations using **MySQL**.
+**Author:** Deepak
 
----
+**Training:** WSCube Tech DAMP Cohort-6
 
-## 📌 Project Overview
+**Tools:** MySQL 8.0+, SQL, MySQL Workbench
 
-Swiggy generates data across customers, restaurants, orders, and delivery partners every day. This project simulates a business analyst's role at Swiggy — using SQL to answer 13 real business questions that support marketing, customer retention, restaurant partnerships, and delivery operations decisions.
+An educational SQL case study exploring food-delivery customer activity,
+restaurant revenue and delivery operations. The original assignment contains
+13 business questions, SQL queries and explanations.
 
-Each query in this project is framed around a **business problem** and paired with a **business insight**, rather than being a standalone technical exercise.
+**This is not an official Swiggy project.** The original course database is not
+distributed in this repository. A small, independently created **synthetic demo
+dataset** is now included so the query logic can be reproduced. Its rows and
+results are illustrative and do not describe Swiggy's real operations or recover
+the original course results.
 
----
+## Start here
 
-## 🗂️ Database Schema
+- [Original analysis SQL](Swiggy_SQL_Business_Analysis_Deepak.sql)
+- [Synthetic demo schema and data](demo/schema_and_data.sql)
+- [Demo verification queries](demo/verify.sql)
+- [Original course presentation](Swiggy_SQL_Case_Study%20%282%29.pptx)
 
-The analysis is performed on a database named `SwiggyDB` with the following tables:
+The original SQL still selects `SwiggyDB`. The demo helper emits a separate copy
+that selects **`SwiggyPortfolioDemo`** without editing the original file. The
+presentation predates this synthetic fixture and should not be interpreted as
+reporting the demo's results.
 
-| Table | Description | Key Columns |
+## Database structure
+
+| Table | Demo rows | Purpose |
+|---|---:|---|
+| `customers` | 8 | Customer IDs, names and cities |
+| `restaurants` | 6 | Restaurant IDs, cities and ratings |
+| `orders` | 16 | Orders with dates, amounts and statuses |
+| `deliverypartners` | 4 | Delivery-partner IDs and names |
+| `orderdelivery` | 16 | One partner assignment per order |
+| `deliveryupdates` | 18 | Status events; an order can have multiple events |
+
+All names and records in the demo are fictional. The fixture deliberately
+includes customers and a restaurant with no orders, cancelled/pending orders,
+multiple orders on the same day, an older order outside the recent window and
+a repeated delivery event. These cases make join, aggregation and filtering
+decisions visible.
+
+## Run the demo from Terminal
+
+Requirements: a running **MySQL 8.0+** server and client, and Python 3.8+.
+The Python helper uses only the standard library. Run these commands from the
+repository root. Replace `root` with your local MySQL user if needed.
+
+```bash
+mysql --user=root --password < demo/schema_and_data.sql
+python3 scripts/demo_queries.py | mysql --user=root --password
+mysql --user=root --password --table < demo/verify.sql
+```
+
+MySQL asks for your password; it is not written into these files. The account
+needs permission to create the dedicated demo database and its tables.
+
+The setup does **not** drop databases, truncate tables or overwrite existing
+primary-key rows. Running it again does not duplicate seed rows, and existing
+edits inside `SwiggyPortfolioDemo` are preserved. The verification queries report
+`PASS` or `FAIL` for important fixture properties. If a check fails after you edit
+the demo, investigate the difference rather than resetting a database blindly.
+
+For MySQL Workbench, run `demo/schema_and_data.sql`, generate the demo query text
+with `python3 scripts/demo_queries.py`, and paste that generated text into a new
+query tab. Run `demo/verify.sql` after the analysis.
+
+### Optional dependency-free logic check
+
+```bash
+python3 scripts/check_demo.py
+```
+
+This checks all 13 question results in a temporary in-memory SQLite database,
+with small, explicit adaptations for MySQL date/setup syntax. It also checks
+foreign keys, duplicate-event handling and non-destructive reruns. It is an
+**equivalent-logic check, not a MySQL compatibility test**. Use the MySQL commands
+above to validate execution on the target engine.
+
+## Business questions
+
+| # | Question | Main technique |
 |---|---|---|
-| `customers` | Registered platform users | `customer_id`, `name`, `city` |
-| `restaurants` | Restaurant partners on the platform | `restaurant_id`, `name`, `city`, `rating` |
-| `orders` | Orders placed by customers | `order_id`, `customer_id`, `restaurant_id`, `order_date`, `total_amount`, `status` |
-| `deliverypartners` | Delivery agents | `partner_id`, `name` |
-| `orderdelivery` | Mapping of orders to delivery partners | `order_id`, `partner_id` |
-| `deliveryupdates` | Delivery status tracking per order | `order_id`, `status` |
+| 1 | Which customers live in Delhi? | Filtering |
+| 2 | What is the average restaurant rating in Mumbai? | `AVG`, `GROUP BY` |
+| 3 | Which customers have placed at least one order? | `EXISTS` |
+| 4 | How many orders has each customer placed? | `LEFT JOIN`, `COUNT` |
+| 5 | What completed-order revenue does each restaurant generate? | Filtered join, `SUM`, `COALESCE` |
+| 6 | Which five restaurants have the highest ratings? | Aggregation, ordering |
+| 7 | Which customers have never ordered? | `NOT EXISTS` |
+| 8 | How many orders has each Mumbai customer placed? | Filtered aggregation |
+| 9 | Which orders fall within 30 days of the latest recorded order? | Date subquery |
+| 10 | Which partners completed more than one delivery? | `COUNT(DISTINCT)`, `HAVING` |
+| 11 | Which customers ordered on exactly three distinct days? | Distinct date aggregation |
+| 12 | Which partner was assigned the most distinct customers? | Joins and distinct counts |
+| 13 | Which same-city customers ordered from the same restaurant on different dates? | Self-join |
 
-> 📝 **Note:** This repo currently contains the analysis queries only. Table creation (`CREATE TABLE`) and sample data (`INSERT`) scripts are being added — see [Roadmap](#-roadmap) below. Until then, this schema reflects the structure inferred from the queries.
+### Interpretation notes
 
----
+- Q5 counts only `Completed` orders; Q10 counts orders with a `Delivered` event.
+- Other order-activity queries include all statuses unless their SQL explicitly
+  filters them. In particular, Q12 measures **assigned customer reach**, not
+  completed-delivery reach.
+- Q9 uses the dataset's latest timestamp, not today's date. This keeps a fixed
+  historical dataset meaningful when the query is revisited later.
+- Q13 uses `c1.customer_id < c2.customer_id` to avoid symmetric pairs and returns
+  the lower-ID member's details, not both customer IDs.
+- Ratings and revenue alone do not establish causes or justify real-world
+  staffing, marketing or operational decisions.
 
-## 🛠️ Tools Used
+## Expected synthetic-demo results
 
-- **MySQL** (MySQL Workbench) — database and query execution
-- **SQL** — joins, subqueries, correlated subqueries, `EXISTS`/`NOT EXISTS`, aggregate functions, `GROUP BY` / `HAVING`, self-joins
+These values describe only the included fixture, not the original course data.
+Rows with equal sort keys can appear in either order.
 
----
-
-## ❓ Business Questions Answered
-
-| # | Business Question |
+| Check | Expected result |
 |---|---|
-| 1 | Which customers live in Delhi? |
-| 2 | What is the average restaurant rating in Mumbai? |
-| 3 | Which customers have placed at least one order? |
-| 4 | How many orders has each customer placed? |
-| 5 | What is the total revenue generated by each restaurant? |
-| 6 | Which are the top 5 highest-rated restaurants? |
-| 7 | Which customers have never placed an order? |
-| 8 | How many orders has each Mumbai customer placed? |
-| 9 | Which orders were placed in the last 30 days? |
-| 10 | Which delivery partners completed more than 1 delivery? |
-| 11 | Which customers ordered on exactly 3 different days? |
-| 12 | Which delivery partner served the most unique customers? |
-| 13 | Which same-city customers ordered from the same restaurant on different dates? |
+| Never-ordered customers | IDs 7 and 8 |
+| Average Mumbai restaurant rating | 4.4 |
+| Total completed-order revenue | 5,700.00 |
+| Orders in the Q9 recent window | 15; order 1013 is excluded |
+| Partners with more than one delivered order | 201: 6, 202: 5, 203: 3 |
+| Customers with exactly three distinct order dates | IDs 1, 3 and 4 |
+| Partner with the most distinct assigned customers | 201 (Ravi), 6 customers |
+| Restaurant with no orders | 106 (New Table), revenue 0 |
 
-Full queries with business context and insights are in [`Swiggy_SQL_Business_Analysis_Deepak.sql`](./Swiggy_SQL_Business_Analysis_Deepak.sql).
+The duplicated `Delivered` event for order 1001 must not make partner 201's
+completed-delivery count increase from 6 to 7. This is why Q10 uses
+`COUNT(DISTINCT od.order_id)`.
 
----
+## Repository files
 
-## 💡 Key Insights
+- `Swiggy_SQL_Business_Analysis_Deepak.sql` — original course analysis
+- `Swiggy_SQL_Case_Study (2).pptx` — original presentation
+- `demo/schema_and_data.sql` — synthetic fixture in its own database
+- `demo/verify.sql` — read-only checks for the fixture
+- `scripts/demo_queries.py` — emits the demo-only analysis copy
+- `scripts/check_demo.py` — dependency-free equivalent-logic checks
 
-- **Customer engagement** can be segmented into active, moderately active (3-day orderers), and dormant (never ordered) groups — each needing a different retention strategy.
-- **Revenue is concentrated** among a subset of top-performing restaurants, useful for prioritizing partnership decisions.
-- **Delivery partner performance** varies significantly by both delivery volume and unique customer reach, which can inform incentive design.
-- **Recent order trends** (last 30 days) help track short-term platform demand.
+## Next improvements
 
----
+- Add an ER diagram and selected MySQL result screenshots.
+- Extend the case study with window functions and a clearly measured query
+  optimisation experiment.
+- If the original course data is later shared with permission, document its
+  provenance and results separately from this synthetic demo.
 
-## ▶️ How to Run
+## Author
 
-1. Install MySQL / MySQL Workbench.
-2. Create the `SwiggyDB` database and its tables (see [Roadmap](#-roadmap) for the upcoming schema script).
-3. Open `Swiggy_SQL_Business_Analysis_Deepak.sql` in MySQL Workbench.
-4. Run `USE SwiggyDB;` followed by each query section-by-section.
+**Deepak** — WSCube Tech DAMP Cohort-6
 
----
-
-## 📁 Repository Structure
-
-```
-Swiggy-SQL-Case-Study/
-├── README.md
-├── Swiggy_SQL_Business_Analysis_Deepak.sql
-└── Swiggy_SQL_Case_Study.pptx
-```
-
----
-
-## 🚧 Roadmap
-
-- [ ] Add `schema_and_data.sql` with `CREATE TABLE` + sample data for full reproducibility
-- [ ] Add ER diagram of the database
-- [ ] Add query result screenshots / output tables
-- [ ] Add window function queries (`RANK`, `LAG`/`LEAD`, CTEs) for deeper analysis
-- [ ] Add a query optimization section (`EXPLAIN` + indexing)
-
----
-
-## 👤 Author
-
-**Deepak Verma**
-Part of the WSCube Tech DAMP Cohort-6 program.
+[GitHub](https://github.com/dpkverma) ·
+[LinkedIn](https://www.linkedin.com/in/deepak-b5a7b23b3/)
